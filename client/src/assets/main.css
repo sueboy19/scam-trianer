@@ -2,74 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
-html,
-body {
-  @apply antialiased text-slate-800;
+:root {
+  color-scheme: light;
+  --canvas: #f4f5f8;
+  --paper: #fff;
+  --ink: #181c2a;
+  --muted: #535d70;
+  --line: #e3e6ee;
+  --night: #171b2c;
+  --accent: #f9a76b;
+  --accent-ink: #a74318;
 }
 
-/* ===== 共用元件樣式 ===== */
+html { scroll-padding-top: 5rem; }
+body { margin: 0; background: var(--canvas); color: var(--ink); @apply antialiased; }
+a, button { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #4d76c5; outline-offset: 3px; }
+button:disabled { cursor: default; }
+
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 font-medium transition active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-center font-semibold transition active:scale-[.98] disabled:opacity-60;
   }
-  .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700;
-  }
-  .btn-ghost {
-    @apply btn bg-white text-slate-700 border border-slate-200 hover:bg-slate-50;
-  }
-  .card {
-    @apply bg-white rounded-2xl shadow-sm border border-slate-100;
-  }
+  .btn-primary { @apply btn; background: var(--accent); color: #291808; }
+  .btn-primary:hover { background: #ffbb87; }
+  .btn-ghost { @apply btn; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+  .btn-ghost:hover { background: #f4f6fa; }
+  .card { background: var(--paper); border-radius: 1.25rem; border: 1px solid var(--line); box-shadow: 0 4px 16px #1c244806; }
 }
 
-/* ===== 沉浸式手機模擬動畫 ===== */
-@keyframes phone-shake {
-  0%, 100% { transform: translate(0, 0) rotate(0); }
-  20% { transform: translate(-1px, 1px) rotate(-0.4deg); }
-  40% { transform: translate(1px, -1px) rotate(0.4deg); }
-  60% { transform: translate(-1px, 0) rotate(-0.3deg); }
-  80% { transform: translate(1px, 1px) rotate(0.2deg); }
-}
+.page-wrap { width: min(100% - 3rem, 72rem); margin-inline: auto; }
+.page-narrow { width: min(100%, 48rem); margin-inline: auto; }
+.page-heading { font-size: clamp(1.85rem, 4vw, 2.75rem); font-weight: 800; line-height: 1.2; letter-spacing: -.035em; }
+.page-intro { color: var(--muted); line-height: 1.65; }
+.back-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.back-link:hover { color: var(--ink); }
+.status-card { padding: 2rem 1.25rem; text-align: center; color: var(--muted); }
+.category-symbol { display: grid; place-items: center; width: 3rem; height: 3rem; flex: none; border-radius: .9rem; font-size: 1.35rem; background: var(--tile-bg, #f0f2f8); }
+.tone-coral { --tile-bg: #ffede1; --tile-ink: #a34322; }
+.tone-violet { --tile-bg: #eee8ff; --tile-ink: #6346a1; }
+.tone-teal { --tile-bg: #dff4ef; --tile-ink: #206d61; }
+.practice-card { transition: border-color .2s, box-shadow .2s, transform .2s; }
+.practice-card:hover { border-color: #afb8cf; box-shadow: 0 10px 25px #1c244810; transform: translateY(-2px); }
+.chevron { display: inline-block; width: .48rem; height: .48rem; border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg); flex: none; }
+.chevron-back { transform: rotate(-135deg); }
+
 @keyframes ring-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
-  70% { box-shadow: 0 0 0 18px rgba(34, 197, 94, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+  0% { box-shadow: 0 0 0 0 #72dfb659; }
+  75%, 100% { box-shadow: 0 0 0 19px #72dfb600; }
 }
 @keyframes slide-down {
-  from { opacity: 0; transform: translateY(-22px); }
+  from { opacity: 0; transform: translateY(-12px); }
   to { opacity: 1; transform: translateY(0); }
-}
-@keyframes message-pop {
-  from { opacity: 0; transform: scale(0.92) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 @keyframes typing-dots {
-  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
-  30% { opacity: 1; transform: translateY(-2px); }
+  0%, 60%, 100% { opacity: .4; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
 }
-@keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+.fade-up-enter-active { transition: opacity .25s ease, transform .25s ease; }
+.fade-up-enter-from { opacity: 0; transform: translateY(8px); }
 
-/* Vue <Transition name="fade-up">：作答選項淡入 */
-.fade-up-enter-active {
-  transition: opacity 0.4s ease, transform 0.4s ease;
+@media (max-width: 639px) {
+  .page-wrap { width: calc(100% - 2rem); }
 }
-.fade-up-enter-from {
-  opacity: 0;
-  transform: translateY(10px);
-}
-
-/* 尊重「減少動態」使用者偏好 */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
   }
 }
-

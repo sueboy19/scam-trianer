@@ -26,6 +26,7 @@ interface Overview {
 const mistakes = ref<MistakeRow[]>([]);
 const overview = ref<Overview | null>(null);
 const loading = ref(true);
+const failed = ref(false);
 const filter = ref<string>('');
 
 const categories = [
@@ -43,6 +44,8 @@ const filtered = computed(() => {
 onMounted(load);
 
 async function load() {
+  failed.value = false;
+  loading.value = true;
   try {
     const [mistakesData, overviewData] = await Promise.all([
       api.get<{ mistakes: MistakeRow[] }>(`/api/stats/common-mistakes?limit=20${filter.value ? '&category=' + filter.value : ''}`),
@@ -50,6 +53,8 @@ async function load() {
     ]);
     mistakes.value = mistakesData.mistakes;
     overview.value = overviewData.overview;
+  } catch {
+    failed.value = true;
   } finally {
     loading.value = false;
   }
@@ -57,50 +62,56 @@ async function load() {
 
 async function setFilter(c: string) {
   filter.value = c;
-  loading.value = true;
   await load();
 }
 </script>
 
 <template>
-  <div>
-    <h1 class="text-2xl font-bold mb-1">🏆 最多人犯的錯</h1>
-    <p class="text-sm text-slate-500 mb-4">看看大家在哪些題目最容易上鉤，提前避險！</p>
+  <div class="page-narrow">
+    <h1 class="page-heading">最常出錯的情境</h1>
+    <p class="page-intro mt-2 mb-5">查看大家容易做錯的選擇，再挑一個情境練習。</p>
 
     <!-- 總覽 -->
-    <div v-if="overview" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-6">
+    <div v-if="overview" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
       <div class="card p-3 text-center">
         <div class="text-xl font-bold text-slate-700">{{ overview.scenarioCount }}</div>
-        <div class="text-xs text-slate-400">情境數</div>
+        <div class="text-sm text-slate-600">情境數</div>
       </div>
       <div class="card p-3 text-center">
         <div class="text-xl font-bold text-slate-700">{{ overview.attemptCount }}</div>
-        <div class="text-xs text-slate-400">總測驗</div>
+        <div class="text-sm text-slate-600">總測驗</div>
       </div>
       <div class="card p-3 text-center">
         <div class="text-xl font-bold text-slate-700">{{ overview.responseCount }}</div>
-        <div class="text-xs text-slate-400">總作答</div>
+        <div class="text-sm text-slate-600">總作答</div>
       </div>
       <div class="card p-3 text-center">
         <div class="text-xl font-bold text-slate-700">{{ overview.avgScore }}</div>
-        <div class="text-xs text-slate-400">平均分</div>
+        <div class="text-sm text-slate-600">平均分</div>
       </div>
     </div>
 
     <!-- 類別篩選 -->
-    <div class="flex gap-2 mb-4">
+    <div class="flex flex-wrap gap-2 mb-4" role="group" aria-label="依情境類別篩選">
       <button
         v-for="c in categories"
         :key="c.id"
-        class="text-xs px-3 py-1.5 rounded-full border transition"
-        :class="filter === c.id ? 'bg-brand-600 text-white border-brand-600' : 'bg-white border-slate-200 text-slate-600'"
+        type="button"
+        class="btn-ghost text-sm !rounded-full"
+        :class="{ '!bg-slate-800 !text-white': filter === c.id }"
+        :aria-pressed="filter === c.id"
+        :disabled="loading"
         @click="setFilter(c.id)"
       >
         {{ c.label }}
       </button>
     </div>
 
-    <div v-if="loading" class="text-center text-slate-400 py-10">載入中…</div>
+    <div v-if="loading" class="status-card" role="status">正在載入統計…</div>
+    <div v-else-if="failed" class="card status-card" role="status">
+      <p>目前無法載入統計。</p>
+      <button type="button" class="btn-ghost mt-3" @click="load">重新載入</button>
+    </div>
 
     <div v-else-if="!filtered.length" class="card p-8 text-center text-slate-500">
       目前還沒有足夠的作答資料來產生排行榜。<br />
@@ -118,8 +129,8 @@ async function setFilter(c: string) {
         </div>
         <span class="text-3xl flex-none">{{ m.icon }}</span>
         <div class="flex-1 min-w-0">
-          <div class="font-medium truncate">{{ m.title }}</div>
-          <div class="text-xs text-slate-400">第 {{ m.step_index + 1 }} 步 · {{ m.scam_type }}</div>
+          <div class="font-semibold break-words">{{ m.title }}</div>
+          <div class="text-xs text-slate-600">第 {{ m.step_index + 1 }} 題 · {{ m.scam_type }}</div>
         </div>
         <div class="text-right flex-none">
           <div class="text-lg font-bold text-red-500">{{ m.wrong_rate }}%</div>

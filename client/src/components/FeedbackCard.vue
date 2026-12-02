@@ -1,24 +1,18 @@
 <script setup lang="ts">
 import type { Choice } from '../lib/api';
-
-const props = defineProps<{ selectedChoice: Choice; correct: boolean }>();
+defineProps<{ selectedChoice: Choice }>();
 </script>
 
 <template>
-  <div
-    class="rounded-xl p-4 text-sm leading-relaxed animate-[fadeIn_.2s_ease]"
-    :class="correct ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'"
-  >
-    <div class="font-bold mb-1">
-      {{ correct ? '✓ 答對了！' : '✗ 這題答錯了' }}
-    </div>
-    <p>{{ selectedChoice.explanation }}</p>
+  <div class="feedback" :class="{ 'feedback--correct': selectedChoice.correct }">
+    <h3>{{ selectedChoice.correct ? '你做對了' : '這個做法有風險' }}</h3>
+    <p>{{ selectedChoice.explanation.replace(/^[✅❌⚠️\s]+/u, '') }}</p>
   </div>
 </template>
 
 <style scoped>
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+.feedback { padding: .95rem; border-radius: .85rem; border-left: 4px solid #b85c45; background: #fff0eb; color: #6f3025; }
+.feedback--correct { border-color: #4c9d82; background: #e8f6ee; color: #255c49; }
+h3 { font-weight: 800; }
+p { margin-top: .35rem; line-height: 1.65; font-size: .95rem; }
 </style>

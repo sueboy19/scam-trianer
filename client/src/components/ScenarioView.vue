@@ -1,446 +1,277 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue';
-import type { Step, AppName } from '../lib/api';
+import { computed, nextTick, onUnmounted, ref } from 'vue';
+import type { AppName, Step } from '../lib/api';
 import PhoneMockup from './PhoneMockup.vue';
 
 const props = defineProps<{ step: Step }>();
 const emit = defineEmits<{ ready: [] }>();
 
-// 多階段流程：0=沉浸中（如響鈴/通知），1=已點開（通話中/APP 內）
-const stage = ref(0);
-
-/** 把對話內容依換行拆成多段，用於聊天逐句出現。 */
-const dialogueLines = computed(() =>
-  (props.step.dialogue || '').split('\n').map((l) => l.trim()).filter(Boolean)
-);
-
-/** 已出現的訊息段數（chat 用，逐步顯示）。 */
-const shownLines = ref(0);
-
-/** 智慧預設：appName 未指定時依 uiType 推斷。 */
-const appName = computed<AppName>(() => {
-  if (props.step.appName) return props.step.appName;
-  switch (props.step.uiType) {
-    case 'phone_call': return 'phone';
-    case 'message': return 'sms';
-    case 'chat': return 'line';
-    case 'email': return 'email';
-    case 'social_post': return 'fb';
-  }
-});
-
-/** 依 APP 決定 emoji 預設大頭貼 / 圖示。 */
-const APP_META: Record<AppName, { icon: string; avatar: string; bg: string; header: string }> = {
-  phone:    { icon: '📞', avatar: '👤', bg: 'bg-slate-900',   header: '來電' },
-  sms:      { icon: '💬', avatar: '💬', bg: 'bg-white',       header: '簡訊' },
-  line:     { icon: 'LINE', avatar: '🟢', bg: 'bg-[#b3c6d0]', header: 'LINE' },
-  ig:       { icon: 'IG', avatar: '📸', bg: 'bg-white',       header: 'Instagram' },
-  fb:       { icon: 'f', avatar: '👤', bg: 'bg-white',        header: 'Facebook' },
-  telegram: { icon: '✈️', avatar: '✈️', bg: 'bg-[#a3c6ec]',  header: 'Telegram' },
-  twitter:  { icon: '𝕏', avatar: '🐦', bg: 'bg-black',       header: 'X（Twitter）' },
-  email:    { icon: '✉️', avatar: '✉️', bg: 'bg-white',       header: '郵件' },
+const appNames: Record<AppName, { name: string; symbol: string }> = {
+  phone: { name: '電話', symbol: '☎' },
+  sms: { name: '簡訊', symbol: '•••' },
+  line: { name: 'LINE', symbol: '•••' },
+  ig: { name: 'Instagram', symbol: '◎' },
+  fb: { name: 'Facebook', symbol: 'f' },
+  telegram: { name: 'Telegram', symbol: '⌁' },
+  twitter: { name: 'X', symbol: '×' },
+  email: { name: '郵件', symbol: '✉' },
 };
-const meta = computed(() => APP_META[appName.value]);
-const avatar = computed(() => props.step.avatar || meta.value.avatar);
+const defaultApp: Record<Step['uiType'], AppName> = {
+  phone_call: 'phone', message: 'sms', chat: 'line', email: 'email', social_post: 'fb',
+};
 
-const senderName = computed(() => props.step.sender || '未知');
-const phoneNo = computed(() => props.step.phone || '');
-const tsLabel = computed(() => props.step.timestamp || '剛剛');
+const app = computed(() => appNames[props.step.appName ?? defaultApp[props.step.uiType]]);
+const isCall = computed(() => props.step.uiType === 'phone_call');
+const isChat = computed(() => props.step.uiType === 'chat');
+const sender = computed(() => props.step.sender || props.step.phone || '未知聯絡人');
+const time = computed(() => props.step.timestamp?.match(/\d{1,2}:\d{2}/)?.[0] ?? '09:41');
+const timestamp = computed(() => props.step.timestamp || '剛剛');
+const dialogue = computed(() => (props.step.dialogue || '').replace(/\\n/g, '\n').trim());
+const lines = computed(() => dialogue.value.split('\n').map((line) => line.trim()).filter(Boolean));
+const preview = computed(() => props.step.subject || dialogue.value || props.step.scenario);
+const separateNumber = computed(() => props.step.phone && props.step.phone !== sender.value ? props.step.phone : '');
 
-/** 通知預覽（鎖定螢幕上截斷顯示）。 */
-const previewText = computed(() => {
-  const t = props.step.dialogue || '';
-  return t.length > 48 ? t.slice(0, 48) + '…' : t;
+const screen = ref<'incoming' | 'open' | 'ended'>('incoming');
+const callEnded = ref<'declined' | 'hung-up'>('hung-up');
+const shownLines = ref(0);
+const elapsed = ref(0);
+const unlocked = ref(false);
+const panelHeading = ref<HTMLElement | null>(null);
+const incomingControl = ref<HTMLButtonElement | null>(null);
+const readingArea = ref<HTMLElement | null>(null);
+let timer: ReturnType<typeof setInterval> | undefined;
+
+const duration = computed(() => {
+  const minutes = Math.floor(elapsed.value / 60);
+  const seconds = elapsed.value % 60;
+  return [minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':');
 });
 
-// ===== 階段控制 =====
-
-/** 進入「已點開」階段（接聽來電 / 點開通知）。僅 phone_call、message 使用。 */
-function enterStage1() {
-  if (stage.value >= 1) return;
-  stage.value = 1;
-  // 後續 ready 由 stage watcher 在切換到通話中後觸發（phone_call）
+function clearTimer() {
+  clearInterval(timer);
+  timer = undefined;
 }
 
-/** chat 逐句顯示 + 打字動畫。 */
-let chatTimer: ReturnType<typeof setInterval> | null = null;
-function startChatReveal() {
-  shownLines.value = 0;
-  if (chatTimer) clearInterval(chatTimer);
-  // 每段延遲一點出現
-  chatTimer = setInterval(() => {
-    shownLines.value++;
-    if (shownLines.value >= dialogueLines.value.length) {
-      if (chatTimer) clearInterval(chatTimer);
-      chatTimer = null;
-      nextTick(() => emit('ready'));
-    }
-  }, 750);
+function unlock() {
+  if (unlocked.value) return;
+  unlocked.value = true;
+  emit('ready');
 }
 
-/** 自動完成沉浸（給 phone_call/message 在無 dialogue 時使用） */
-watch(
-  () => props.step.stepIndex,
-  () => {
-    // 切換 step 時重置
-    stage.value = 0;
-    shownLines.value = 0;
-    if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+function completeChat() {
+  clearTimer();
+  shownLines.value = lines.value.length;
+  unlock();
+}
 
-    const hasDialogue = !!(props.step.dialogue && props.step.dialogue.trim());
-
-    if (props.step.uiType === 'chat') {
-      // chat 為單階段：有對話就自動逐句顯示，無對話就直接 ready
-      if (hasDialogue) {
-        startChatReveal();
-      } else {
-        nextTick(() => emit('ready'));
-      }
-    } else if (props.step.uiType === 'social_post' || props.step.uiType === 'email') {
-      nextTick(() => emit('ready'));
-    } else if (!hasDialogue && (props.step.uiType === 'phone_call' || props.step.uiType === 'message')) {
-      // phone_call/message 無對話內容：仍呈現介面但立即 ready（不擋作答）
-      nextTick(() => emit('ready'));
-    }
-  },
-  { immediate: true }
-);
-
-// 對話字幕逐字顯示（phone_call 通話中用）；message 點開後直接 ready
-const callCaptionShown = ref(false);
-watch(stage, (s) => {
-  if (s !== 1) return;
-  if (props.step.uiType === 'phone_call') {
-    setTimeout(() => {
-      callCaptionShown.value = true;
-      nextTick(() => emit('ready'));
-    }, 350);
-  } else if (props.step.uiType === 'message') {
-    nextTick(() => emit('ready'));
+async function open() {
+  screen.value = 'open';
+  if (isCall.value) {
+    const connectedAt = Date.now();
+    timer = setInterval(() => { elapsed.value = Math.floor((Date.now() - connectedAt) / 1000); }, 250);
+    unlock();
+  } else if (isChat.value && !unlocked.value && lines.value.length &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    timer = setInterval(() => {
+      shownLines.value++;
+      if (shownLines.value >= lines.value.length) completeChat();
+    }, 650);
+  } else {
+    completeChat();
   }
-});
+  await nextTick();
+  panelHeading.value?.focus();
+}
+
+async function endCall(reason: typeof callEnded.value) {
+  clearTimer();
+  callEnded.value = reason;
+  screen.value = 'ended';
+  unlock();
+  await nextTick();
+  panelHeading.value?.focus();
+}
+
+async function lock() {
+  if (isChat.value) completeChat();
+  screen.value = 'incoming';
+  await nextTick();
+  incomingControl.value?.focus();
+}
+
+async function showChat() {
+  completeChat();
+  await nextTick();
+  readingArea.value?.focus();
+}
+
+onUnmounted(clearTimer);
 </script>
 
 <template>
-  <div class="mb-4">
-    <!-- 情境說明文字（題目引導） -->
-    <p class="mb-3 text-center text-sm text-slate-500">{{ step.scenario }}</p>
-
-    <!-- ========== A. 來電 ========== -->
-    <PhoneMockup
-      v-if="step.uiType === 'phone_call'"
-      status-bg="light"
-      :time="step.timestamp && /^\d/.test(step.timestamp) ? step.timestamp.slice(0,5) : '9:41'"
-    >
-      <Transition name="fade" mode="out-in">
-        <!-- Stage 0：響鈴中 -->
-        <div
-          v-if="stage === 0"
-          key="ringing"
-          class="flex h-full flex-col items-center justify-between bg-gradient-to-b from-slate-800 to-slate-900 px-6 pb-10 pt-12 text-center text-white"
-          style="animation: phone-shake 0.6s ease-in-out infinite"
-        >
-          <div class="text-xs uppercase tracking-widest text-slate-300">來電中…</div>
-
-          <div class="flex flex-col items-center gap-3">
-            <div
-              class="flex h-24 w-24 items-center justify-center rounded-full bg-slate-700 text-5xl"
-              style="animation: ring-pulse 1.5s ease-out infinite"
-            >
-              {{ avatar }}
-            </div>
-            <div class="mt-2 text-lg font-semibold">{{ senderName }}</div>
-            <div v-if="phoneNo" class="text-sm text-slate-300">{{ phoneNo }}</div>
-          </div>
-
-          <div class="flex w-full max-w-[220px] items-center justify-between">
-            <button
-              class="flex flex-col items-center gap-1 text-xs text-slate-300"
-              aria-hidden="true"
-              tabindex="-1"
-            >
-              <span class="flex h-12 w-12 items-center justify-center rounded-full bg-slate-700/60 text-xl">🔇</span>
-              靜音
-            </button>
-            <button
-              class="flex h-16 w-16 items-center justify-center rounded-full bg-green-500 text-3xl text-white shadow-lg transition active:scale-95"
-              style="animation: ring-pulse 1.2s ease-out infinite"
-              @click="enterStage1"
-              title="接聽"
-            >
-              📞
-            </button>
-            <button
-              class="flex flex-col items-center gap-1 text-xs text-slate-300"
-              aria-hidden="true"
-              tabindex="-1"
-            >
-              <span class="flex h-12 w-12 items-center justify-center rounded-full bg-slate-700/60 text-xl">➕</span>
-              加入
-            </button>
-          </div>
-
-          <button
-            class="flex items-center gap-2 rounded-full bg-red-500 px-6 py-3 text-sm font-medium text-white shadow-lg transition active:scale-95"
-            @click="enterStage1"
-          >
-            📵 滑動來接聽
+  <PhoneMockup :dark="isCall || screen === 'incoming'" :time="time">
+    <div v-if="isCall" class="call-screen">
+      <div v-if="screen === 'incoming'" class="ringing">
+        <p class="call-state">來電中</p>
+        <div class="caller">
+          <div class="caller-avatar" aria-hidden="true">{{ step.avatar || '☎' }}</div>
+          <p class="caller-name">{{ sender }}</p>
+          <p v-if="separateNumber" class="call-state">{{ separateNumber }}</p>
+        </div>
+        <div class="call-buttons">
+          <button type="button" class="call-button" @click="endCall('declined')">
+            <span class="call-icon decline" aria-hidden="true">☎</span>拒接
+          </button>
+          <button type="button" class="call-button" @click="open">
+            <span class="call-icon accept" aria-hidden="true">☎</span>接聽
           </button>
         </div>
+      </div>
 
-        <!-- Stage 1：通話中 -->
-        <div
-          v-else
-          key="incall"
-          class="flex h-full flex-col bg-gradient-to-b from-slate-800 to-slate-900 px-5 pb-10 pt-12 text-white"
-        >
-          <div class="text-center">
-            <div class="text-2xl">{{ avatar }}</div>
-            <div class="mt-1 text-lg font-semibold">{{ senderName }}</div>
-            <div v-if="phoneNo" class="text-xs text-slate-300">{{ phoneNo }}</div>
-            <div class="mt-1 flex items-center justify-center gap-1 text-xs text-green-400">
-              <span class="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-green-400" />
-              通話中 · 00:0{{ Math.min(stage, 9) }}
-            </div>
-          </div>
-
-          <!-- 通話字幕（dialogue） -->
-          <div
-            v-if="step.dialogue"
-            class="mt-6 flex-1"
-            :class="callCaptionShown ? 'opacity-100' : 'opacity-0'"
-            style="transition: opacity 0.5s"
-          >
-            <div class="rounded-2xl rounded-tl-sm bg-white/10 p-4 text-[15px] leading-relaxed text-slate-50">
-              {{ step.dialogue }}
-            </div>
-            <div class="mt-3 text-center text-xs text-slate-400">對方正在說話…</div>
-          </div>
-
-          <div class="mt-auto flex justify-center">
-            <button
-              class="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-2xl text-white shadow-lg transition active:scale-95"
-              title="結束通話（可作答）"
-              @click="emit('ready')"
-            >
-              📵
-            </button>
-          </div>
+      <template v-else>
+        <header class="active-caller">
+          <h2 ref="panelHeading" tabindex="-1">{{ sender }}</h2>
+          <p v-if="separateNumber" class="call-state">{{ separateNumber }}</p>
+          <p class="call-state">
+            {{ screen === 'open' ? '通話中 · ' + duration : callEnded === 'declined' ? '已拒接來電' : '通話已結束 · ' + duration }}
+          </p>
+        </header>
+        <div class="call-reading reading-area" tabindex="0" role="region" aria-label="通話內容">
+          <p class="transcript-label">{{ callEnded === 'declined' ? '演練回放' : '通話字幕' }}</p>
+          <p class="transcript">{{ dialogue || step.scenario }}</p>
         </div>
-      </Transition>
-    </PhoneMockup>
-
-    <!-- ========== B. 簡訊 / APP 通知 ========== -->
-    <PhoneMockup
-      v-else-if="step.uiType === 'message'"
-      :status-bg="stage === 0 ? 'light' : 'dark'"
-      :time="step.timestamp && /^\d/.test(step.timestamp) ? step.timestamp.slice(0,5) : '9:41'"
-    >
-      <Transition name="fade" mode="out-in">
-        <!-- Stage 0：鎖定螢幕 + 通知 -->
-        <div
-          v-if="stage === 0"
-          key="lock"
-          class="relative h-full bg-gradient-to-b from-indigo-700 via-purple-700 to-slate-900 px-4 pb-10 pt-10 text-white"
-        >
-          <div class="mb-6 text-center">
-            <div class="text-5xl font-light">
-              {{ step.timestamp && /^\d/.test(step.timestamp) ? step.timestamp.slice(0,5) : '現在' }}
-            </div>
-            <div class="text-xs text-white/70">{{ tsLabel }}</div>
-          </div>
-
-          <!-- 通知卡片（從上滑入） -->
-          <div
-            class="rounded-2xl bg-white/15 p-3 backdrop-blur-md"
-            style="animation: slide-down 0.5s ease-out"
-          >
-            <div class="mb-1.5 flex items-center gap-2 text-xs text-white/80">
-              <span class="flex h-5 w-5 items-center justify-center rounded bg-white/25 text-[10px]">
-                {{ meta.icon }}
-              </span>
-              <span class="font-medium">{{ meta.header }}</span>
-              <span class="ml-auto">{{ tsLabel }}</span>
-            </div>
-            <div class="text-sm font-semibold">{{ senderName }}</div>
-            <div class="mt-0.5 text-xs leading-snug text-white/85">{{ previewText }}</div>
-          </div>
-
-          <button
-            class="mx-auto mt-6 flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-sm font-medium text-slate-800 shadow-lg transition active:scale-95"
-            @click="enterStage1"
-          >
-            點開查看 →
+        <div v-if="screen === 'open'" class="call-buttons">
+          <button type="button" class="call-button" @click="endCall('hung-up')">
+            <span class="call-icon decline" aria-hidden="true">☎</span>掛斷
           </button>
         </div>
+      </template>
+    </div>
 
-        <!-- Stage 1：APP 內完整內容 -->
-        <div
-          v-else
-          key="app"
-          class="flex h-full flex-col bg-slate-50"
-        >
-          <!-- APP 標頭 -->
-          <div class="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2.5">
-            <span class="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-sm">
-              {{ avatar }}
-            </span>
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-semibold text-slate-900">{{ senderName }}</div>
-              <div class="text-[10px] text-slate-400">{{ phoneNo || meta.header }} · {{ tsLabel }}</div>
-            </div>
-            <span class="text-lg text-slate-400">ⓘ</span>
-          </div>
-
-          <!-- 訊息泡泡 -->
-          <div class="flex-1 px-3 py-4">
-            <div
-              class="max-w-[88%] rounded-2xl rounded-tl-sm bg-white p-3 text-[13px] leading-relaxed text-slate-800 shadow-sm"
-              style="animation: message-pop 0.4s ease-out"
-            >
-              <div class="mb-1 text-[10px] text-slate-400">{{ tsLabel }}</div>
-              <div class="whitespace-pre-line">{{ step.dialogue }}</div>
-            </div>
-          </div>
-
-          <!-- 輸入框（裝飾） -->
-          <div class="border-t border-slate-200 bg-white px-3 py-2">
-            <div class="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-400">
-              <span>💬</span><span>回覆訊息…</span>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </PhoneMockup>
-
-    <!-- ========== C. LINE / 聊天（逐句出現） ========== -->
-    <PhoneMockup
-      v-else-if="step.uiType === 'chat'"
-      status-bg="dark"
-      :time="step.timestamp && /^\d/.test(step.timestamp) ? step.timestamp.slice(0,5) : '9:41'"
-    >
-      <div class="flex h-full flex-col bg-[#b3c6d0]">
-        <!-- LINE 標頭 -->
-        <div class="flex items-center gap-2 bg-[#7aa] px-3 py-2.5 text-white">
-          <span class="text-lg">‹</span>
-          <span class="flex h-7 w-7 items-center justify-center rounded-full bg-white/25 text-sm">{{ avatar }}</span>
-          <div class="min-w-0 flex-1">
-            <div class="truncate text-sm font-semibold">{{ senderName }}</div>
-            <div class="text-[10px] text-white/80">{{ tsLabel }}</div>
-          </div>
-          <span class="text-lg">≡</span>
-        </div>
-
-        <!-- 訊息區 -->
-        <div class="flex-1 space-y-2 overflow-y-auto px-3 py-3">
-          <div
-            v-for="(line, i) in dialogueLines"
-            :key="i"
-            v-show="i < shownLines"
-            class="flex"
-            style="animation: message-pop 0.35s ease-out"
-          >
-            <div class="mr-2 mt-auto h-6 w-6 shrink-0 rounded-full bg-white/40 text-center text-xs leading-6">
-              {{ avatar }}
-            </div>
-            <div class="max-w-[80%] whitespace-pre-line rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-[13px] leading-relaxed text-slate-800 shadow-sm">
-              {{ line }}
-            </div>
-          </div>
-          <!-- 打字中 -->
-          <div v-if="shownLines < dialogueLines.length" class="flex items-center gap-2 pl-8 text-slate-700">
-            <span class="flex gap-0.5 rounded-2xl rounded-tl-sm bg-white px-3 py-2 shadow-sm">
-              <span class="h-1.5 w-1.5 rounded-full bg-slate-400" style="animation: typing-dots 1.2s infinite" />
-              <span class="h-1.5 w-1.5 rounded-full bg-slate-400" style="animation: typing-dots 1.2s infinite 0.2s" />
-              <span class="h-1.5 w-1.5 rounded-full bg-slate-400" style="animation: typing-dots 1.2s infinite 0.4s" />
-            </span>
-          </div>
-          <div v-else class="pt-1 text-center text-[10px] text-slate-700/70">{{ tsLabel }}</div>
-        </div>
-
-        <!-- 輸入框 -->
-        <div class="border-t border-[#7aa]/40 bg-white px-3 py-2">
-          <div class="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-400">
-            <span>😊</span><span class="flex-1">輸入訊息…</span><span>➤</span>
-          </div>
-        </div>
+    <div v-else-if="screen === 'incoming'" class="lock-screen">
+      <div class="lock-clock">
+        <span class="lock-icon" aria-hidden="true"></span>
+        <p>{{ time }}</p>
       </div>
-    </PhoneMockup>
+      <button ref="incomingControl" type="button" class="notification" @click="open">
+        <span class="notification-meta"><span class="app-symbol" aria-hidden="true">{{ app.symbol }}</span>{{ app.name }}<span>{{ timestamp }}</span></span>
+        <strong>{{ sender }}</strong>
+        <span class="notification-preview">{{ preview }}</span>
+        <span class="notification-cta">點開通知</span>
+      </button>
+    </div>
 
-    <!-- ========== D. Email ========== -->
-    <PhoneMockup
-      v-else-if="step.uiType === 'email'"
-      status-bg="dark"
-      time="9:41"
-    >
-      <div class="flex h-full flex-col bg-white">
-        <div class="border-b border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-500">
-            ‹ 收件匣
-          </div>
-        <div class="flex-1 px-4 py-4" style="animation: fade-in-up 0.4s ease-out">
-          <div class="flex items-center gap-3">
-            <span class="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-lg">{{ avatar }}</span>
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-semibold">{{ senderName }}</div>
-              <div class="text-[10px] text-slate-400">寄給 我 · {{ tsLabel }}</div>
+    <div v-else class="reader" :class="{ 'chat-reader': isChat }">
+      <header class="reader-header">
+        <button type="button" class="reader-back" aria-label="返回通知" @click="lock"><span class="chevron chevron-back" aria-hidden="true"></span></button>
+        <div>
+          <h2 ref="panelHeading" tabindex="-1">{{ app.name }}</h2>
+          <p>{{ isChat || step.uiType === 'message' ? sender : step.uiType === 'email' ? '收件匣' : '動態消息' }}</p>
+        </div>
+      </header>
+
+      <div ref="readingArea" class="reading-area" tabindex="0" role="region" :aria-label="app.name + '內容'">
+        <template v-if="isChat || step.uiType === 'message'">
+          <details class="sender-details">
+            <summary>{{ isChat ? '查看對話資料' : '查看寄件資訊' }}</summary>
+            <div>{{ sender }}<br v-if="separateNumber" />{{ separateNumber }}</div>
+          </details>
+          <p class="message-timestamp">{{ timestamp }}</p>
+          <div v-if="isChat" class="chat-messages" role="log" aria-label="聊天訊息">
+            <div v-for="(line, index) in lines.slice(0, shownLines)" :key="index" class="bubble-row">
+              <span class="message-avatar" aria-hidden="true">{{ step.avatar || app.symbol }}</span>
+              <p class="bubble">{{ line }}</p>
             </div>
           </div>
-          <div class="mt-3 text-base font-medium text-slate-900">{{ step.subject || '系統通知' }}</div>
-          <div class="mt-3 whitespace-pre-line text-[13px] leading-relaxed text-slate-700">{{ step.dialogue }}</div>
-        </div>
-      </div>
-    </PhoneMockup>
+          <p v-else class="bubble">{{ dialogue || step.scenario }}</p>
+          <div v-if="isChat && shownLines < lines.length" class="typing">
+            <span aria-hidden="true"><i></i><i></i><i></i></span>
+            <small>輸入中…</small>
+          </div>
+        </template>
 
-    <!-- ========== E. 社群貼文 ========== -->
-    <PhoneMockup
-      v-else-if="step.uiType === 'social_post'"
-      status-bg="dark"
-      time="9:41"
-    >
-      <div class="flex h-full flex-col bg-white">
-        <!-- App 標頭 -->
-        <div class="flex items-center justify-between border-b border-slate-200 px-3 py-2">
-          <span class="text-sm font-bold">{{ meta.header }}</span>
-          <span class="text-lg text-slate-400">✉️</span>
-        </div>
-        <!-- 貼文 -->
-        <div class="flex-1 overflow-y-auto" style="animation: fade-in-up 0.4s ease-out">
-          <div class="flex items-center gap-2 px-3 py-2.5">
-            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-pink-500 to-amber-400 text-base text-white">
-              {{ avatar }}
-            </span>
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-semibold">{{ senderName }}</div>
-              <div class="text-[10px] text-slate-400">{{ tsLabel }}</div>
+        <article v-else class="reader-article">
+          <h3 v-if="step.uiType === 'email' && step.subject">{{ step.subject }}</h3>
+          <header class="article-sender">
+            <span class="message-avatar" aria-hidden="true">{{ step.avatar || app.symbol }}</span>
+            <div>
+              <strong>{{ sender }}</strong>
+              <p>{{ timestamp }}</p>
+              <p v-if="separateNumber">{{ separateNumber }}</p>
             </div>
-            <span class="text-lg text-slate-400">⋯</span>
-          </div>
-          <div class="whitespace-pre-line px-3 pb-3 text-[13px] leading-relaxed text-slate-800">
-            {{ step.dialogue }}
-          </div>
-          <div v-if="step.postImage" class="flex h-32 items-center justify-center bg-slate-100 text-6xl">
-            {{ step.postImage }}
-          </div>
-          <div class="flex items-center gap-4 px-3 py-2 text-lg text-slate-500">
-            <span>❤️</span><span>💬</span><span>↗️</span>
-            <span class="ml-auto text-xs text-slate-400">查看全部留言</span>
-          </div>
-        </div>
+          </header>
+          <p class="article-text">{{ dialogue || step.scenario }}</p>
+          <div v-if="step.uiType === 'social_post' && step.postImage" class="post-media">{{ step.postImage }}</div>
+        </article>
       </div>
-    </PhoneMockup>
-
-    <!-- fallback -->
-    <div v-else class="card p-4 text-sm whitespace-pre-line">{{ step.dialogue }}</div>
-  </div>
+      <div v-if="isChat && shownLines < lines.length" class="chat-tools">
+        <button type="button" @click="showChat">顯示全部訊息</button>
+      </div>
+    </div>
+  </PhoneMockup>
 </template>
 
 <style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
+.call-screen, .lock-screen, .reader { display: flex; flex-direction: column; height: 100%; }
+.call-screen, .lock-screen { background: radial-gradient(ellipse at 90% 73%, #685170 0%, transparent 53%), linear-gradient(170deg, #202941 0%, #303d62 60%, #292946 100%); }
+.call-screen { padding: .7rem 1.15rem 1rem; }
+.ringing { min-height: 0; flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: .8rem; text-align: center; padding-block: .8rem .35rem; }
+.call-state { color: #edf0ff; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.caller { display: grid; justify-items: center; gap: .45rem; }
+.caller-avatar { width: 4.7rem; height: 4.7rem; display: grid; place-items: center; margin-bottom: .2rem; border: 1px solid #ffffff30; border-radius: 50%; background: #ffffff19; font-size: 1.9rem; animation: ring-pulse 2s ease-out infinite; }
+.caller-name, .active-caller h2 { font-size: 1.3rem; font-weight: 750; overflow-wrap: anywhere; }
+.call-buttons { display: flex; justify-content: center; gap: clamp(2rem, 6vw, 4.5rem); padding-block: .5rem; }
+.call-button { display: grid; justify-items: center; gap: .35rem; color: #fff; font-size: .9rem; font-weight: 650; }
+.call-icon { width: 3.4rem; height: 3.4rem; display: grid; place-items: center; border-radius: 50%; font-size: 1.5rem; color: #111a27; }
+.call-button:active .call-icon { transform: scale(.94); }
+.accept { background: #8be6c3; }
+.decline { background: #ffb4ad; }
+.active-caller { text-align: center; margin-block: .4rem .85rem; }
+.active-caller .call-state { margin-top: .15rem; }
+.reading-area { overflow: auto; flex: 1; min-height: 0; scrollbar-width: thin; overscroll-behavior-y: contain; }
+.reading-area:focus-visible { outline-offset: -3px; }
+.call-reading { padding: .85rem; border: 1px solid #ffffff26; border-radius: .9rem; background: #111a2a70; }
+.transcript-label { font-size: .8rem; font-weight: 700; color: #cfd7ef; margin-bottom: .45rem; }
+.transcript, .article-text, .bubble { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: .95rem; }
+.lock-screen { padding: 1.35rem 1rem; overflow: auto; }
+.lock-clock { display: grid; justify-items: center; gap: .55rem; margin: clamp(.5rem, 4vh, 2.2rem) 0 1.5rem; text-align: center; }
+.lock-clock p { font-size: clamp(3rem, 8vw, 4.45rem); font-weight: 600; line-height: 1; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
+.lock-icon { width: .8rem; height: .6rem; border-radius: 2px; background: #e1e6ff; position: relative; }
+.lock-icon::before { content: ''; position: absolute; width: .5rem; height: .42rem; top: -.32rem; left: .15rem; border: 2px solid #e1e6ff; border-bottom: 0; border-radius: .4rem .4rem 0 0; }
+.notification { display: grid; gap: .4rem; width: 100%; padding: .85rem; border: 1px solid #ffffff40; border-radius: 1rem; background: #e9eefb; text-align: left; color: #1c2233; animation: slide-down .35s ease-out; }
+.notification:hover { background: #fff; }
+.notification-meta { display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 650; color: #46526b; }
+.notification-meta > :last-child { margin-left: auto; }
+.app-symbol, .message-avatar { flex: none; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: .5rem; background: #ccecdf; color: #235d50; font-weight: 850; }
+.notification strong { overflow-wrap: anywhere; }
+.notification-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: .875rem; }
+.notification-cta { font-size: .8rem; font-weight: 750; color: #384c7f; }
+.reader { background: #f5f6f9; }
+.reader-header { display: flex; align-items: center; gap: .45rem; border-bottom: 1px solid #e4e7ee; padding: .3rem .75rem; background: #fff; }
+.reader-header h2 { font-size: 1rem; font-weight: 800; }
+.reader-header p { font-size: .8rem; color: #535d70; overflow-wrap: anywhere; }
+.reader-back { width: 44px; height: 44px; flex: none; border-radius: .8rem; color: #344b80; background: #f1f3f8; }
+.reader-back:hover { background: #e8edf7; }
+.reader .reading-area { padding: .75rem; }
+.chat-reader { background: #dae7e9; }
+.sender-details { border-radius: .75rem; background: #ffffffb8; font-size: .85rem; color: #303c55; }
+.sender-details summary { cursor: pointer; min-height: 44px; padding: .7rem; font-weight: 650; }
+.sender-details div { padding: 0 .7rem .7rem; overflow-wrap: anywhere; }
+.message-timestamp { text-align: center; padding-block: .75rem; color: #535d70; font-size: .8rem; }
+.bubble-row { display: flex; align-items: flex-start; gap: .45rem; margin-bottom: .55rem; }
+.message-avatar { width: 2rem; height: 2rem; border-radius: 50%; background: #d5def3; color: #35466b; }
+.bubble { align-self: flex-start; max-width: 92%; min-width: 0; padding: .6rem .75rem; border: 1px solid #d8e1e7; border-radius: .3rem 1rem 1rem 1rem; background: white; }
+.typing { display: flex; align-items: center; gap: .5rem; color: #35485a; margin-inline-start: 2.45rem; }
+.typing span { display: flex; gap: 3px; }
+.typing i { width: 4px; height: 4px; background: currentColor; border-radius: 50%; animation: typing-dots .95s ease infinite; }
+.typing i:nth-child(2) { animation-delay: .12s; }
+.typing i:nth-child(3) { animation-delay: .24s; }
+.chat-tools { border-top: 1px solid #d2dde5; padding: .4rem .75rem; background: #fff; }
+.chat-tools button { width: 100%; min-height: 44px; border-radius: .75rem; color: #284a6d; background: #eaf1f8; font-weight: 700; font-size: .875rem; }
+.reader-article { border: 1px solid #e3e6ee; border-radius: .9rem; background: #fff; padding: .85rem; }
+.reader-article h3 { margin-bottom: .7rem; font-weight: 800; overflow-wrap: anywhere; }
+.article-sender { display: flex; align-items: center; gap: .55rem; margin-bottom: .85rem; }
+.article-sender div { min-width: 0; overflow-wrap: anywhere; }
+.article-sender p { font-size: .8rem; color: #535d70; }
+.post-media { display: grid; place-items: center; min-height: 6rem; border-radius: .75rem; margin-top: .7rem; background: #eeeef8; font-size: 2rem; overflow-wrap: anywhere; }
 </style>
