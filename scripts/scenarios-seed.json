@@ -682,5 +682,53 @@
     "steps_json": "{\"steps\":[{\"stepIndex\":0,\"uiType\":\"social_post\",\"scenario\":\"你滑 IG 看到醫美診所的投放廣告：\",\"dialogue\":\"【網美體驗價】原價 12,800 的鳳凰電波，限時體驗價 990！到店再送價值 3,000 的保濕導入。名額每日 5 位，私訊立即預約！\",\"choices\":[{\"text\":\"990 體驗電波，約起來\",\"correct\":false,\"explanation\":\"❌ 低價是誘餌！到店後 990 元的項目常被「您的膚質不適合」取消，改推銷十幾萬的課程。體驗價行銷的目標客戶就是「進門的你」。\"},{\"text\":\"超低價體驗是行銷漏斗入口，查診所評價與合約條款再說\",\"correct\":true,\"explanation\":\"✅ 正確！先查診所立案（衛福部醫事機構查詢）、真實評價（Google/Dcard）。體驗可以去，但心中要有底：接下來是推銷戰。\"}],\"sender\":\"星妍醫美\",\"appName\":\"ig\",\"avatar\":\"💉\",\"timestamp\":\"昨天\"},{\"stepIndex\":1,\"uiType\":\"chat\",\"scenario\":\"到店體驗後，諮詢師關起門來推銷了兩小時：\",\"dialogue\":\"諮詢師：「您的毛孔阻塞嚴重，990 的體驗做不了，建議直接做完整療程 368,000。沒預算沒關係，我們配合分期零利率，月付 9,800 而已。今天簽再送 10 堂。」\",\"choices\":[{\"text\":\"零利率分期負擔不大，當場簽\",\"correct\":false,\"explanation\":\"❌ 危險！「零利率」常是把利息灌進總價（原價 20 萬的課程報 36.8 萬）。醫美貸款是信用貸款，遲繳照樣影響信用，課程倒閉時貸款照繳。\"},{\"text\":\"36.8 萬是重大交易，帶合約回家審閱，不當場簽\",\"correct\":true,\"explanation\":\"✅ 正確！《消保法》給定型化契約至少 7 天審閱期。正派業者不怕你回家想；用「今天才有優惠」擋你審閱的，優惠都是假的。\"}],\"sender\":\"星妍醫美 諮詢\",\"appName\":\"line\",\"avatar\":\"💉\",\"timestamp\":\"下午 04:30\"},{\"stepIndex\":2,\"uiType\":\"message\",\"scenario\":\"若已簽約貸款想解約，正確的處理是：\",\"dialogue\":\"\",\"choices\":[{\"text\":\"直接不再去診所，貸款擺著不管\",\"correct\":false,\"explanation\":\"❌ 最糟選擇！診所照樣請款、融資公司照樣催收，信用破產後連帶影響房貸車貸。醫美解約有法定權利，擺爛只會輸得更慘。\"},{\"text\":\"保留契約與對話紀錄，七天內以存證信函解約，通報 165/1950\",\"correct\":true,\"explanation\":\"✅ 正確！醫美定型化契約有法定審閱期與解約權。七天內用存證信函主張解約、通知融資公司，並向消保官（1950）申訴；若涉不實行銷，同時通報 165。\"}],\"sender\":\"回想\",\"appName\":\"sms\",\"avatar\":\"🤔\",\"timestamp\":\"稍後\"}]}",
     "source_url": "https://165.npa.gov.tw/",
     "sort_order": 57
+  },
+  {
+    "id": "fake-short-drama-app",
+    "category": "social_media",
+    "scam_type": "惡意 App 詐騙",
+    "title": "社群廣告：免費追短劇，請下載安裝檔",
+    "description": "社群廣告用免費短劇吸引你安裝來路不明的 Android App。練習辨認可疑權限要求，以及手機疑似遭操控時如何止損。",
+    "icon": "🎬",
+    "difficulty": 2,
+    "sort_order": 58,
+    "source_url": "https://www.moi.gov.tw/News_Content.aspx?n=4&s=343530",
+    "steps_json": "{\"steps\":[{\"stepIndex\":0,\"uiType\":\"social_post\",\"scenario\":\"你在社群上看到免費短劇廣告，下載按鈕通往一個陌生網站。你要怎麼做？\",\"dialogue\":\"廣告說要從網站下載 Android 安裝檔才能觀看。\",\"choices\":[{\"text\":\"離開下載頁，改從官方應用程式商店搜尋並確認開發者\",\"correct\":true,\"explanation\":\"✅ 從官方商店查找並核對開發者，可降低安裝來路不明程式的風險。\"},{\"text\":\"先下載安裝，能正常播放就繼續用\",\"correct\":false,\"explanation\":\"❌ 能播放影片，無法證明 App 安全。\"}],\"sender\":\"影音廣告\",\"appName\":\"fb\",\"avatar\":\"🎬\",\"timestamp\":\"剛剛\"},{\"stepIndex\":1,\"uiType\":\"message\",\"scenario\":\"假設你已安裝 App，畫面突然要求連線到陌生 VPN 並開啟無障礙權限。你要如何處理？\",\"dialogue\":\"提示把這兩項權限說成播放前的必要更新。\",\"choices\":[{\"text\":\"先同意 VPN，之後再判斷其他權限\",\"correct\":false,\"explanation\":\"❌ 不明 VPN 與不必要的權限要求都是停止操作的訊號。\"},{\"text\":\"拒絕權限要求，停止使用這個 App\",\"correct\":true,\"explanation\":\"✅ 影音播放無須替來源不明的 App 授予這些權限。\"}],\"sender\":\"不明 App 提示\",\"avatar\":\"🎬\",\"timestamp\":\"剛剛\"},{\"stepIndex\":2,\"uiType\":\"message\",\"scenario\":\"你發現手機畫面自行切換，懷疑已被遠端操控。此時應優先做什麼？\",\"dialogue\":\"畫面出現你沒有點選的操作。\",\"choices\":[{\"text\":\"先用這支手機登入網銀確認餘額\",\"correct\":false,\"explanation\":\"❌ 疑似遭操控的手機可能暴露網銀登入資料。\"},{\"text\":\"直接恢復原廠設定，再慢慢確認有沒有損失\",\"correct\":false,\"explanation\":\"❌ 重置可能清除警方查證所需的資料，也會延誤聯繫銀行。\"},{\"text\":\"立即讓手機離線或關機，用另一支安全的電話聯繫銀行與警方\",\"correct\":true,\"explanation\":\"✅ 先切斷連線，再請銀行暫停網銀等交易功能。撥打 165 或向警方報案，保留手機原狀。\"}],\"sender\":\"手機異常\",\"avatar\":\"🎬\",\"timestamp\":\"剛剛\"}]}"
+  },
+  {
+    "id": "fake-recurring-order",
+    "category": "sms_call",
+    "scam_type": "假消費異常",
+    "title": "電郵：舊訂單被設成定期扣款",
+    "description": "通知列出你確實買過的商品，聲稱不立即取消就會繼續扣款。練習從官方管道查訂單與處理可疑交易。",
+    "icon": "🧾",
+    "difficulty": 2,
+    "sort_order": 59,
+    "source_url": "https://www.moi.gov.tw/News_Content.aspx?n=2&s=343418&sms=9009",
+    "steps_json": "{\"steps\":[{\"stepIndex\":0,\"uiType\":\"email\",\"scenario\":\"你收到一封信，商品名稱和上次購物的內容相符。你該如何確認？\",\"dialogue\":\"信中聲稱舊訂單被誤設為定期扣款，並附上取消連結。\",\"choices\":[{\"text\":\"自行開啟電商官方 App，查訂單並聯繫站內客服\",\"correct\":true,\"explanation\":\"✅ 從既有官方管道查證。真實訂單資料也可能被冒用。\"},{\"text\":\"商品名稱正確，直接點信內連結取消\",\"correct\":false,\"explanation\":\"❌ 正確的訂單資訊無法證明寄件者的身分。\"}],\"sender\":\"自稱電商客服\",\"appName\":\"email\",\"subject\":\"定期購扣款通知\",\"avatar\":\"🧾\",\"timestamp\":\"剛剛\"},{\"stepIndex\":1,\"uiType\":\"chat\",\"scenario\":\"假設你已依信件指示加入 LINE。對方說需要信用卡驗證碼，你該怎麼做？\",\"dialogue\":\"對方把簡訊驗證碼說成取消扣款所需的資料。\",\"choices\":[{\"text\":\"傳驗證碼，卡號不要給就好\",\"correct\":false,\"explanation\":\"❌ 簡訊驗證碼可能會授權交易，不能交給對方。\"},{\"text\":\"停止對話，不提供驗證碼，從官方管道查證\",\"correct\":true,\"explanation\":\"✅ 由官方客服確認訂單，遇到可疑交易就用卡背或銀行 App 的客服資訊聯繫發卡銀行。\"}],\"sender\":\"自稱退款客服\",\"appName\":\"line\",\"avatar\":\"🧾\",\"timestamp\":\"剛剛\"},{\"stepIndex\":2,\"uiType\":\"message\",\"scenario\":\"你發現信用卡出現一筆自己沒有授權的交易。下一步是什麼？\",\"dialogue\":\"銀行 App 顯示一筆你不認得的刷卡紀錄。\",\"choices\":[{\"text\":\"聯繫發卡銀行通報並處理停卡或爭議款，保留訊息紀錄\",\"correct\":true,\"explanation\":\"✅ 透過銀行官方管道儘快處理。保留郵件、對話和交易通知，供查證或報案。\"},{\"text\":\"先回原本的 LINE 請對方退刷\",\"correct\":false,\"explanation\":\"❌ 繼續聯繫可疑客服會延誤銀行處理。\"}],\"sender\":\"銀行交易通知\",\"avatar\":\"🧾\",\"timestamp\":\"剛剛\"}]}"
+  },
+  {
+    "id": "fake-165-video-report",
+    "category": "sms_call",
+    "scam_type": "假冒 165 視訊報案",
+    "title": "來電：自稱 165，要求用 LINE 視訊報案",
+    "description": "陌生來電聲稱你的身分遭冒用辦門號，要你用 LINE 視訊報案並交付存款。練習中斷通話和獨立查證。",
+    "icon": "👮",
+    "difficulty": 2,
+    "sort_order": 60,
+    "source_url": "https://ctrl.chcg.gov.tw/ch/newsdetail.aspx?bull_id=441502",
+    "steps_json": "{\"steps\":[{\"stepIndex\":0,\"uiType\":\"phone_call\",\"scenario\":\"你接到自稱 165 人員的來電。對方叫你加入指定 LINE 帳號。你要怎麼確認？\",\"dialogue\":\"對方聲稱有人冒用你的身分申辦門號，要你改用 LINE 視訊報案。\",\"choices\":[{\"text\":\"加 LINE，看對方有沒有出示警員證\",\"correct\":false,\"explanation\":\"❌ 視訊畫面和證件影像都可能被冒用。\"},{\"text\":\"掛斷來電，自行撥打 165 或到派出所查證\",\"correct\":true,\"explanation\":\"✅ 由你自行發起聯繫，才能避開對方提供的聯絡方式。\"}],\"sender\":\"自稱 165 人員\",\"appName\":\"phone\",\"avatar\":\"👮\",\"timestamp\":\"剛剛\"},{\"stepIndex\":1,\"uiType\":\"chat\",\"scenario\":\"假設你已接起視訊，對方要求查看證件和銀行資料。你要如何回應？\",\"dialogue\":\"對方聲稱要以視訊製作筆錄，並確認你名下的存款。\",\"choices\":[{\"text\":\"中止視訊，不出示證件或帳戶資料\",\"correct\":true,\"explanation\":\"✅ 警方不會透過 LINE 視訊製作筆錄，也不會以辦案為由要求交付存款。\"},{\"text\":\"把存摺拿到鏡頭前，沒匯錢就沒關係\",\"correct\":false,\"explanation\":\"❌ 鏡頭前的證件和存摺仍可能被截圖並遭冒用。\"}],\"sender\":\"自稱承辦員警\",\"appName\":\"line\",\"avatar\":\"👮\",\"timestamp\":\"剛剛\"},{\"stepIndex\":2,\"uiType\":\"message\",\"scenario\":\"對方又傳來訊息，表示稍後會有人來收取你的存款。現在該怎麼辦？\",\"dialogue\":\"對方聲稱現金要交付監管。\",\"choices\":[{\"text\":\"先準備小額現金，等對方到場再確認\",\"correct\":false,\"explanation\":\"❌ 交付現金可能造成損失。應停止接觸並透過警方查證。\"},{\"text\":\"不提款、不赴約，保留紀錄並撥打 110 或就近報案\",\"correct\":true,\"explanation\":\"✅ 警方不會要求交付現金監管。保留來電、帳號與對話紀錄供警方查證。\"}],\"sender\":\"自稱承辦員警\",\"avatar\":\"👮\",\"timestamp\":\"剛剛\"}]}"
+  },
+  {
+    "id": "fake-job-sim-card",
+    "category": "social_media",
+    "scam_type": "假兼職索取 SIM 卡",
+    "title": "社群徵才：居家代管設備，需提供 SIM 卡",
+    "description": "徵才廣告把提供本人門號和接收陌生設備包裝成居家兼職。練習辨認可能被冒用的門號與設備。",
+    "icon": "📱",
+    "difficulty": 2,
+    "sort_order": 61,
+    "source_url": "https://www.moi.gov.tw/News_Content.aspx?n=2&s=343418&sms=9009",
+    "steps_json": "{\"steps\":[{\"stepIndex\":0,\"uiType\":\"social_post\",\"scenario\":\"你看到一則居家兼職廣告，工作內容只寫代管設備。你要怎麼確認工作是否可信？\",\"dialogue\":\"廣告沒有可核對的公司資料，要求私訊報名。\",\"choices\":[{\"text\":\"透過公司公開資訊查證徵才和工作內容\",\"correct\":true,\"explanation\":\"✅ 先查公司是否真的在徵才，再確認實際工作內容與聯絡窗口。\"},{\"text\":\"加私人帳號直接報名，先寄資料再說\",\"correct\":false,\"explanation\":\"❌ 未確認雇主身分，就交出資料，可能讓他人冒用。\"}],\"sender\":\"居家兼職廣告\",\"appName\":\"fb\",\"avatar\":\"📱\",\"timestamp\":\"剛剛\"},{\"stepIndex\":1,\"uiType\":\"chat\",\"scenario\":\"對方說工作要使用你本人名下的 SIM 卡，也會寄設備到家。你要怎麼做？\",\"dialogue\":\"招募者稱提供 SIM 卡只是工作交接。\",\"choices\":[{\"text\":\"拒絕交付 SIM 卡，也不接收或操作來路不明的設備\",\"correct\":true,\"explanation\":\"✅ 本人名下的門號可能被拿來撥打詐騙電話，造成損失或被冒用。\"},{\"text\":\"只交 SIM 卡，不交存摺就沒風險\",\"correct\":false,\"explanation\":\"❌ 即使沒有交出銀行資料，門號仍可能遭到冒用。\"}],\"sender\":\"自稱招募人員\",\"appName\":\"line\",\"avatar\":\"📱\",\"timestamp\":\"剛剛\"},{\"stepIndex\":2,\"uiType\":\"chat\",\"scenario\":\"假設你已把 SIM 卡交出去，才發現徵才內容不實。接下來該怎麼做？\",\"dialogue\":\"你已經聯絡不上招募者。\",\"choices\":[{\"text\":\"先等對方寄回 SIM 卡，再考慮處理\",\"correct\":false,\"explanation\":\"❌ 等待期間，門號仍可能繼續被使用。\"},{\"text\":\"立刻請電信業者停用該 SIM 卡，保留對話和寄件紀錄並向警方求助\",\"correct\":true,\"explanation\":\"✅ 先阻止門號繼續被使用，並留下證據，方便電信業者與警方查證。\"}],\"sender\":\"自稱招募人員\",\"appName\":\"line\",\"avatar\":\"📱\",\"timestamp\":\"剛剛\"}]}"
   }
 ]
