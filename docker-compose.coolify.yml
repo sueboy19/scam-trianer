@@ -30,11 +30,14 @@ services:
       # （手動設會覆蓋自動偵測，反而更差）。better-sqlite3 native 記憶體靠
       # 下方 memory limit 預留空間。
       - DB_PATH=/app/data/app.db
-      # ── 網域：用 Coolify 自動注入的 COOLIFY_URL ──
-      # COOLIFY_URL = 你在 Coolify UI 綁定的網域完整 URL（含 https://）。
-      # 單容器架構下，前端與 API 同網域，CLIENT_URL 直接沿用 BETTER_AUTH_URL。
-      - BETTER_AUTH_URL=${COOLIFY_URL:?需要在 Coolify UI 綁定網域（COOLIFY_URL 由 Coolify 自動注入）}
-      - CLIENT_URL=${COOLIFY_URL}
+      # ── 網域 ──
+      # 預設用 Coolify 自動注入的 COOLIFY_URL（你在 Coolify UI 綁定的網域）。
+      # 前面有 CDN（如 Cloudflare）負責 HTTPS 時，Coolify 綁的網域可能是 http，而 Better Auth 的
+      # Origin 檢查只認 BETTER_AUTH_URL 的來源，瀏覽器的登入請求會被擋（INVALID_ORIGIN）。
+      # 這時在 Environment Variables 加 PUBLIC_URL=https://你的網域 即可覆蓋，不必更動 Coolify 的網域。
+      # 單容器架構下，前端與 API 同網域，CLIENT_URL 沿用同一個網址。
+      - BETTER_AUTH_URL=${PUBLIC_URL:-${COOLIFY_URL:?需要在 Coolify UI 綁定網域（COOLIFY_URL 由 Coolify 自動注入）}}
+      - CLIENT_URL=${PUBLIC_URL:-${COOLIFY_URL}}
       # ── Secret：用 Coolify 隨機產生器，首次部署自動產生 64 字元隨機字串 ──
       # （SERVICE_PASSWORD_64 是 Coolify 的 magic variable，首次部署時自動填值）
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-${SERVICE_PASSWORD_64}}

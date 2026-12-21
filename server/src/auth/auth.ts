@@ -25,6 +25,30 @@ function resolveSecret(): string {
   return secret || DEV_SECRET;
 }
 
+const baseURL = process.env.BETTER_AUTH_URL || 'http://localhost:3000';
+
+/**
+ * 正式環境的網址若不是 https，而網站實際上以 https 提供，瀏覽器送出的 Origin 會被
+ * Better Auth 的 Origin 檢查擋下（INVALID_ORIGIN），登入一定失敗。
+ * 這在設定時不會報錯，啟動時講清楚，免得只能從外部測才發現。
+ */
+function warnIfBaseUrlIsNotHttps(url: string): void {
+  let hostname = '';
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    /* 格式錯誤交給 Better Auth 處理 */
+  }
+  const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+  if (IS_PROD && !url.startsWith('https://') && !isLoopback) {
+    console.warn(
+      `[auth] 警告：BETTER_AUTH_URL 是 ${url}。網站若以 https:// 提供，登入會被 Origin 檢查擋下；` +
+        '有 CDN 負責 HTTPS 時請把對外網址設成 https（docker-compose.coolify.yml 用 PUBLIC_URL）',
+    );
+  }
+}
+warnIfBaseUrlIsNotHttps(baseURL);
+
 /**
  * Better Auth 實例。
  *
@@ -98,7 +122,7 @@ export const auth = betterAuth({
     }),
     type: 'sqlite',
   },
-  baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
+  baseURL,
   secret: resolveSecret(),
   socialProviders: buildSocialProviders(),
   session: {

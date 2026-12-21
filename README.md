@@ -132,6 +132,14 @@ docker compose -f docker-compose.prod.yml up --build -d
 - `BETTER_AUTH_SECRET`：用 `openssl rand -base64 32` 產生隨機字串
 - `BETTER_AUTH_URL`：你的正式網域（如 `https://app.example.com`）
 
+#### 對外網址必須是 https（否則登入會被擋）
+Better Auth 用 `BETTER_AUTH_URL` 做 Origin 檢查，它必須和瀏覽器網址列的來源**完全一致**（包含 https），否則登入會回 `INVALID_ORIGIN`。
+
+- `docker-compose.prod.yml`：直接把 `BETTER_AUTH_URL` 設成對外網址
+- `docker-compose.coolify.yml`：預設沿用 Coolify 綁的網域（`COOLIFY_URL`）。前面有 Cloudflare 等 CDN 負責 HTTPS 時，Coolify 綁的網域可能是 http，這時在 Environment Variables 加 `PUBLIC_URL=https://你的網域` 覆蓋，不必更動 Coolify 的網域設定
+
+啟動日誌若出現 `[auth] 警告：BETTER_AUTH_URL 是 http://`，就是這個問題。
+
 ### 反向代理與速率限制
 - 伺服器對所有 `/api` 設有 per-IP 速率限制（每分鐘 600 次；`POST /api/attempts` 另以每位使用者每分鐘 30 次為上限），以真實 client IP 為鍵
 - `TRUSTED_PROXIES`：可信代理的網段（CIDR，逗號分隔）。前面有 Cloudflare 時設成 Cloudflare 網段，App 就會採用它送來的真實 IP
@@ -142,7 +150,7 @@ docker compose -f docker-compose.prod.yml up --build -d
 不需要設定任何變數。
 
 #### 前面有 Cloudflare（Client → Cloudflare → Traefik → 容器）
-只需設定**一個**環境變數，不必更動 Traefik。
+只需設定**一個**環境變數，不必更動 Traefik。登入用的對外網址另需 `PUBLIC_URL`，見上方「對外網址必須是 https」。
 
 不設的話，所有經過同一個 Cloudflare 節點的使用者會共用同一個速率限制額度——Better Auth 對登入路徑的限制是每 10 秒 3 次，等於使用者會互相把登入封鎖。
 
