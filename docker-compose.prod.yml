@@ -36,7 +36,7 @@ services:
       - LINE_CHANNEL_SECRET=${LINE_CHANNEL_SECRET:-}
       - INSTAGRAM_CLIENT_ID=${INSTAGRAM_CLIENT_ID:-}
       - INSTAGRAM_CLIENT_SECRET=${INSTAGRAM_CLIENT_SECRET:-}
-      # 多層反向代理（如 CDN → Traefik）時才需要設定，見 .env.example
+      # 前面有 Cloudflare 時設 TRUSTED_PROXIES（見 README「反向代理與速率限制」）；TRUST_PROXY 一般不需設定
       - TRUST_PROXY=${TRUST_PROXY:-}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
     volumes:

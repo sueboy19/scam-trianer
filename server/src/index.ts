@@ -15,6 +15,7 @@ import scenariosRouter from './routes/scenarios.js';
 import attemptsRouter from './routes/attempts.js';
 import historyRouter from './routes/history.js';
 import statsRouter from './routes/stats.js';
+import { parseTrustedProxies, resolveClientIp } from './utils/client-ip.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -25,10 +26,11 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 
 /**
  * 反向代理信任設定：決定 req.ip 是誰（速率限制以它為鍵）。
- * - 未設定：正式環境信任 1 層（Coolify 的 Traefik 以 X-Forwarded-For 傳來真實 client IP），
- *   開發環境不信任（直接連線）。
+ * - 未設定：正式環境信任 1 層（Coolify 的 Traefik 以 X-Forwarded-For 傳來它看到的對端 IP），
+ *   開發環境不信任（直接連線）。前面有 Cloudflare 時維持預設即可，只需另外設 TRUSTED_PROXIES
+ *   （見 resolveClientIp）。
  * - TRUST_PROXY=數字：信任的代理層數；TRUST_PROXY=CIDR 清單（逗號分隔）：只信任這些網段。
- *   前面有 CDN 等多層代理時請依實際拓撲設定，否則所有使用者會被算成同一個 IP 而互相誤擋。
+ *   僅在有多層代理、且沒有可信標頭可用時才需要調整；設錯會讓使用者互相誤擋。
  */
 function resolveTrustProxy(): boolean | number | string[] {
   const raw = process.env.TRUST_PROXY?.trim();
@@ -45,7 +47,7 @@ function describeTrustProxy(value: boolean | number | string[]): string {
 }
 
 const trustProxy = resolveTrustProxy();
-const trustedProxies = (auth.options.advanced?.ipAddress?.trustedProxies ?? []).length;
+const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXIES);
 
 app.disable('x-powered-by');
 app.set('trust proxy', trustProxy);
@@ -76,6 +78,11 @@ app.use(
     credentials: true,
   })
 );
+
+// ---- 真實 client IP（前面有 Cloudflare 時）----
+// Cloudflare 把 visitor IP 放在 CF-Connecting-IP。確認請求確實經過 Cloudflare 之後，
+// 把它寫成單一值的 X-Forwarded-For，後面的速率限制與 Better Auth 就都以真實 IP 為準。
+app.use(resolveClientIp(trustedProxies));
 
 // ---- 速率限制：所有 /api 共用一個寬鬆的 per-IP 上限 ----
 // Better Auth 內建的限速只涵蓋 /api/auth/*，這裡補上其餘 API。
@@ -213,9 +220,12 @@ async function main() {
   app.listen(PORT, () => {
     console.log(`[server] 詐騙訓練網站 API 已啟動 → http://localhost:${PORT}`);
     console.log(`[server] 環境=${process.env.NODE_ENV || 'development'}`);
-    // 代理信任設錯不會報錯，只會讓所有人共用同一個速率限制額度（登入路徑尤其明顯），
+    // 代理設定設錯不會報錯，只會讓所有人共用同一個速率限制額度（登入路徑尤其明顯），
     // 啟動時印出實際生效值方便核對
-    console.log(`[server] 反向代理信任：trust proxy=${describeTrustProxy(trustProxy)}、Better Auth 信任網段 ${trustedProxies} 個`);
+    console.log(`[server] 反向代理信任：trust proxy=${describeTrustProxy(trustProxy)}`);
+    console.log(
+      `[server] 真實 client IP：${trustedProxies ? `Cloudflare（CF-Connecting-IP，信任 ${trustedProxies.length} 個網段）` : '未啟用（沒設 TRUSTED_PROXIES，以 X-Forwarded-For 為準）'}`,
+    );
     if (!IS_PROD) console.log(`[server] 前端請打開 ${CLIENT_URL}`);
   });
 }

@@ -26,19 +26,6 @@ function resolveSecret(): string {
 }
 
 /**
- * Better Auth 判定 client IP（速率限制用）時信任的代理網段（CIDR，逗號分隔）。
- * 預設只信任「單一段」的 X-Forwarded-For——Traefik 單層代理就是這種情況。
- * 前面還有 CDN 等多層可信代理、使 X-Forwarded-For 出現多段時，
- * 需用 TRUSTED_PROXIES 列出代理網段，否則會落到全站共用的速率限制桶。
- */
-function parseTrustedProxies(): string[] {
-  return (process.env.TRUSTED_PROXIES ?? '')
-    .split(',')
-    .map((cidr) => cidr.trim())
-    .filter((cidr) => cidr.length > 0);
-}
-
-/**
  * Better Auth 實例。
  *
  * - database：用同一顆 SQLite（但給 Better Auth 專屬連線，避免與業務連線的 WAL pragma 衝突）
@@ -114,11 +101,6 @@ export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
   secret: resolveSecret(),
   socialProviders: buildSocialProviders(),
-  advanced: {
-    ipAddress: {
-      trustedProxies: parseTrustedProxies(),
-    },
-  },
   session: {
     // cookie session；cookie 預設 HttpOnly、SameSite=Lax
     cookieCache: {
