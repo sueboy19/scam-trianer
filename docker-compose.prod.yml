@@ -36,10 +36,23 @@ services:
       - LINE_CHANNEL_SECRET=${LINE_CHANNEL_SECRET:-}
       - INSTAGRAM_CLIENT_ID=${INSTAGRAM_CLIENT_ID:-}
       - INSTAGRAM_CLIENT_SECRET=${INSTAGRAM_CLIENT_SECRET:-}
+      # 多層反向代理（如 CDN → Traefik）時才需要設定，見 .env.example
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
     volumes:
       - sqlite_data:/app/data
     expose:
       - "3000"
+    # 容器強化：根目錄唯讀（SQLite 只寫入掛載的 volume 與 tmpfs 的 /tmp）、
+    # 移除全部 Linux capabilities、禁止子程序取得額外權限。
+    # 若部署後出現寫入失敗（EROFS），先移除 read_only 排查。
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
       interval: 30s

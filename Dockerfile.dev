@@ -5,7 +5,8 @@
 # 只負責「安裝依賴」，原始碼透過 volume 掛載以實現 hot reload。
 
 # ===== api 依賴 stage =====
-FROM node:20-alpine AS api-deps
+# 與正式環境相同使用 Node 24 LTS（Node 20 已於 2026/04 結束支援）
+FROM node:24-alpine AS api-deps
 
 RUN apk add --no-cache python3 make g++
 
@@ -22,7 +23,7 @@ WORKDIR /app/server
 CMD ["npx", "tsx", "watch", "src/index.ts"]
 
 # ===== client 依賴 stage =====
-FROM node:20-alpine AS client-deps
+FROM node:24-alpine AS client-deps
 
 WORKDIR /app
 COPY client/package.json client/package-lock.json* ./client/

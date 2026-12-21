@@ -17,14 +17,17 @@ RUN apk add --no-cache python3 make g++
 WORKDIR /app
 
 # 先複製 manifests 以利用 Docker layer cache
+# （lockfile 不加萬用字元：缺了就讓建置直接失敗，而不是在沒有 lockfile 的情況下繼續安裝）
 COPY package.json package-lock.json* ./
-COPY server/package.json server/package-lock.json* ./server/
-COPY client/package.json client/package-lock.json* ./client/
+COPY server/package.json server/package-lock.json ./server/
+COPY client/package.json client/package-lock.json ./client/
 
-# 安裝依賴（含 dev，build 用）。
+# 安裝依賴（含 dev，build 用），一律依 lockfile（npm ci）。
+# lockfile 與 package.json 不同步時直接建置失敗，不退回 npm install——
+# 以免裝到未經稽核、與 lockfile 不同的版本。
 # 注意：根目錄 package.json 僅含 concurrently（本機 dev 用），正式容器不需要，不安裝。
-RUN cd server && (npm ci --legacy-peer-deps || npm install --legacy-peer-deps)
-RUN cd client && (npm ci || npm install)
+RUN cd server && npm ci --legacy-peer-deps
+RUN cd client && npm ci
 
 # 複製原始碼
 COPY . .
@@ -45,10 +48,10 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV DB_PATH=/app/data/app.db
 
-# 只安裝 server 的 production 依賴
-COPY --chown=node:node server/package.json server/package-lock.json* ./server/
+# 只安裝 server 的 production 依賴（同樣只依 lockfile，不退回 npm install）
+COPY --chown=node:node server/package.json server/package-lock.json ./server/
 # npm ci 需在 root 下執行（寫入 node_modules/.cache 等），之後再 chown
-RUN cd server && (npm ci --omit=dev --legacy-peer-deps || npm install --omit=dev --legacy-peer-deps) \
+RUN cd server && npm ci --omit=dev --legacy-peer-deps \
     && npm cache clean --force \
     && chown -R node:node /app/server
 
@@ -68,7 +71,7 @@ RUN mkdir -p /app/data && chown -R node:node /app/data
 
 EXPOSE 3000
 
-# 以非 root 使用者執行（node:20-alpine 內建 uid 1000 的 node 使用者）
+# 以非 root 使用者執行（node:24-alpine 內建 uid 1000 的 node 使用者）
 USER node
 
 ENTRYPOINT ["dumb-init", "--"]

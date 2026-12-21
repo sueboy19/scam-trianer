@@ -132,6 +132,45 @@ docker compose -f docker-compose.prod.yml up --build -d
 - `BETTER_AUTH_SECRET`：用 `openssl rand -base64 32` 產生隨機字串
 - `BETTER_AUTH_URL`：你的正式網域（如 `https://app.example.com`）
 
+### 反向代理與速率限制
+- 伺服器對所有 `/api` 設有 per-IP 速率限制（每分鐘 600 次；`POST /api/attempts` 另以每位使用者每分鐘 30 次為上限），以真實 client IP 為鍵
+- `TRUST_PROXY`：信任幾層反向代理。不填時正式環境預設為 1 層（Coolify 的 Traefik）
+- `TRUSTED_PROXIES`：Better Auth 判定 client IP 時信任的代理網段（CIDR，逗號分隔）
+- 啟動日誌會印出實際生效的設定（`[server] 反向代理信任：…`），可據此確認環境變數有套用
+
+#### 只有 Traefik（預設）
+不需要設定任何變數。
+
+#### 前面有 Cloudflare（Client → Cloudflare → Traefik → 容器）
+**必須設定。** 否則所有使用者都會被算成 Cloudflare 節點的 IP、共用同一個速率限制額度——Better Auth 對登入路徑的限制是每 10 秒 3 次，等於全站使用者會互相把登入封鎖。
+
+1. **Coolify 的 Traefik**：在 Proxy 的進階設定找到「Trust X-Forwarded-For headers」，設為**只信任指定網段**，貼上下面這份 Cloudflare 網段
+   ⚠️ 不要選「Trust all」——那樣任何人都能偽造來源 IP 繞過速率限制
+2. **Coolify 的 Environment Variables** 新增兩個變數，然後重新部署：
+   - `TRUST_PROXY` = `2`（Cloudflare 一層 + Traefik 一層）
+   - `TRUSTED_PROXIES` = 下面這一整行（逗號分隔，貼成一個變數）
+
+   ```
+   173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+   ```
+
+   網段出自 [Cloudflare IP Ranges](https://www.cloudflare.com/ips/)。Cloudflare 偶爾會增減網段，建議每隔一段時間用下面指令重新產生並比對：
+
+   ```bash
+   { curl -s https://www.cloudflare.com/ips-v4; echo; curl -s https://www.cloudflare.com/ips-v6; echo; } | grep -v '^$' | paste -sd, -
+   ```
+
+3. **驗證**（部署後）：
+   - 容器日誌應出現 `[server] 反向代理信任：trust proxy=2 層、Better Auth 信任網段 22 個`，且不再有 `Rate limiting could not determine a client IP`
+   - 登入一次後，確認 session 記下的 IP 是你的真實 IP，而不是 Cloudflare 節點。在容器內執行：
+
+     ```bash
+     node -e "const D=require('/app/server/node_modules/better-sqlite3');const db=new D(process.env.DB_PATH,{readonly:true});console.log(db.prepare('select ipAddress, createdAt from session order by createdAt desc limit 3').all())"
+     ```
+
+#### 其他 CDN 或多層代理
+做法相同：`TRUST_PROXY` 填代理層數、`TRUSTED_PROXIES` 填該代理公布的網段，並讓 Traefik 只信任這些網段送來的 `X-Forwarded-For`。設錯會讓所有使用者被算成同一個 IP 而互相誤擋。
+
 ---
 
 ## 📚 題庫擴充

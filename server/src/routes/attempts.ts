@@ -1,26 +1,48 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
 import { nanoid } from 'nanoid';
 import { db } from '../db/index.js';
 import { requireAuth, type AuthedRequest } from '../utils/auth-guard.js';
 
 const router = Router();
 
-interface ClientResponse {
-  stepIndex: number;
-  choiceIndex: number;
-  /** client 自報的正確性，伺服器不採信，會自行用 steps_json 重算。 */
-  isCorrect?: boolean;
-}
+/**
+ * 送交測驗的 body schema。
+ * 型別不對直接 400（不讓奇怪的值流進 SQL 綁定變成 500）；
+ * client 多送的欄位會被剝除，例如自報的 isCorrect。
+ */
+const submitSchema = z.object({
+  scenarioId: z.string().min(1).max(128),
+  startedAt: z.number().int().nonnegative().optional(),
+  responses: z
+    .array(
+      z.object({
+        stepIndex: z.number().int().nonnegative(),
+        choiceIndex: z.number().int().nonnegative(),
+      })
+    )
+    .max(500),
+});
 
-interface SubmitBody {
-  scenarioId: string;
-  startedAt: number;
-  responses: ClientResponse[];
-}
+/**
+ * 送交測驗的限速：以 user id 為鍵——此 limiter 掛在 requireAuth 之後，此時一定有 user，
+ * 同一個對外 IP 的其他使用者不受影響（也不會遇到 IPv6 換位址繞過的問題）。
+ */
+const submitLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  keyGenerator: (req: AuthedRequest) => req.user?.id ?? 'anonymous',
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: '送交過於頻繁，請稍後再試' },
+});
 
 /** 解析過的單一步驟（含「正解 choice 的索引」）。 */
 interface AnswerKeyStep {
   stepIndex: number;
+  /** 該步驟的選項數（用來擋超出範圍的 choiceIndex）。 */
+  choiceCount: number;
   /** 正確選項的索引（一個步驟可能有多個正確選項，任一答對即視為正確）。 */
   correctIndices: number[];
 }
@@ -30,6 +52,7 @@ function buildAnswerKey(stepsJson: string): AnswerKeyStep[] {
   const parsed = JSON.parse(stepsJson) as { steps: Array<{ stepIndex: number; choices: Array<{ correct: boolean }> }> };
   return parsed.steps.map((step) => ({
     stepIndex: step.stepIndex,
+    choiceCount: step.choices.length,
     correctIndices: step.choices
       .map((c, i) => (c.correct ? i : -1))
       .filter((i) => i >= 0),
@@ -50,15 +73,16 @@ function isResponseCorrect(key: AnswerKeyStep[], stepIndex: number, choiceIndex:
  * 並重新計算正確數與分數，避免被偽造。
  *
  * Body:
- *   { scenarioId, startedAt, responses: [{ stepIndex, choiceIndex }] }
+ *   { scenarioId, startedAt?, responses: [{ stepIndex, choiceIndex }] }
  */
-router.post('/', requireAuth, (req: AuthedRequest, res) => {
+router.post('/', requireAuth, submitLimiter, (req: AuthedRequest, res) => {
   const userId = req.user!.id;
-  const body = req.body as SubmitBody;
 
-  if (!body?.scenarioId || !Array.isArray(body?.responses)) {
-    return res.status(400).json({ error: '參數不足' });
+  const parsed = submitSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: '參數不正確', fields: parsed.error.issues.map((i) => i.path.join('.')) });
   }
+  const body = parsed.data;
 
   // 取情境 + 答案鍵
   const scenario = db
@@ -73,20 +97,30 @@ router.post('/', requireAuth, (req: AuthedRequest, res) => {
     return res.status(500).json({ error: '情境資料損毀' });
   }
 
-  // 校驗每筆 response 的範圍合法性
+  // 校驗每筆 response：stepIndex 必須存在且不可重複、choiceIndex 不可超出選項數
+  const seen = new Set<number>();
   for (const r of body.responses) {
     const step = answerKey.find((s) => s.stepIndex === r.stepIndex);
     if (!step) {
       return res.status(400).json({ error: `stepIndex ${r.stepIndex} 不存在` });
     }
-    if (!Number.isInteger(r.choiceIndex) || r.choiceIndex < 0) {
-      return res.status(400).json({ error: `choiceIndex 不合法` });
+    if (seen.has(r.stepIndex)) {
+      return res.status(400).json({ error: `stepIndex ${r.stepIndex} 重複` });
     }
-    // choiceIndex 上限於步驟選項數，由接下來的比對隱含處理（不存在即視為錯）
+    seen.add(r.stepIndex);
+    if (r.choiceIndex >= step.choiceCount) {
+      return res.status(400).json({ error: `choiceIndex ${r.choiceIndex} 不合法` });
+    }
+  }
+
+  // 每一步都必須作答，分母固定為題庫步數：
+  // 不能只送答對的步驟來墊高分數，也不能重複送同一題來灌全站統計。
+  if (body.responses.length !== answerKey.length) {
+    return res.status(400).json({ error: '作答步數不完整' });
   }
 
   // 伺服器重算正確數（完全不採信 client 的 isCorrect）
-  const total = body.responses.length;
+  const total = answerKey.length;
   const evaluated = body.responses.map((r) => ({
     stepIndex: r.stepIndex,
     choiceIndex: r.choiceIndex,
@@ -101,7 +135,7 @@ router.post('/', requireAuth, (req: AuthedRequest, res) => {
     db.prepare(
       `INSERT INTO attempts (id, user_id, scenario_id, score, total_steps, correct_steps, started_at, completed_at, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(attemptId, userId, body.scenarioId, score, total, correct, body.startedAt || now, now, now);
+    ).run(attemptId, userId, body.scenarioId, score, total, correct, body.startedAt ?? now, now, now);
 
     const respStmt = db.prepare(
       `INSERT INTO step_responses (id, attempt_id, scenario_id, step_index, choice_index, is_correct, created_at)

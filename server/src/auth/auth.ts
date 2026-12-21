@@ -6,6 +6,38 @@ import { mkdirSync } from 'node:fs';
 
 import { ensureAuthSchema } from './schema.js';
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+/** 開發用預設密鑰：只在非正式環境生效（見 resolveSecret）。 */
+const DEV_SECRET = 'dev-only-insecure-secret-change-me';
+
+/**
+ * Better Auth 的簽名密鑰。
+ * session cookie 與 cookie cache 都用它簽名——拿到密鑰就能偽造登入狀態，
+ * 所以正式環境若缺少或太弱，直接讓啟動失敗，不要默默改用原始碼內的預設值。
+ */
+function resolveSecret(): string {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (IS_PROD && (!secret || secret.length < 32 || secret === DEV_SECRET)) {
+    throw new Error('[auth] 正式環境必須設定 BETTER_AUTH_SECRET（至少 32 字元的隨機字串，不可為預設值）');
+  }
+  if (!secret) console.warn('[auth] 未設定 BETTER_AUTH_SECRET，開發環境使用預設密鑰');
+  return secret || DEV_SECRET;
+}
+
+/**
+ * Better Auth 判定 client IP（速率限制用）時信任的代理網段（CIDR，逗號分隔）。
+ * 預設只信任「單一段」的 X-Forwarded-For——Traefik 單層代理就是這種情況。
+ * 前面還有 CDN 等多層可信代理、使 X-Forwarded-For 出現多段時，
+ * 需用 TRUSTED_PROXIES 列出代理網段，否則會落到全站共用的速率限制桶。
+ */
+function parseTrustedProxies(): string[] {
+  return (process.env.TRUSTED_PROXIES ?? '')
+    .split(',')
+    .map((cidr) => cidr.trim())
+    .filter((cidr) => cidr.length > 0);
+}
+
 /**
  * Better Auth 實例。
  *
@@ -80,8 +112,13 @@ export const auth = betterAuth({
     type: 'sqlite',
   },
   baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
-  secret: process.env.BETTER_AUTH_SECRET || 'dev-only-insecure-secret-change-me',
+  secret: resolveSecret(),
   socialProviders: buildSocialProviders(),
+  advanced: {
+    ipAddress: {
+      trustedProxies: parseTrustedProxies(),
+    },
+  },
   session: {
     // cookie session；cookie 預設 HttpOnly、SameSite=Lax
     cookieCache: {

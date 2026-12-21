@@ -1,20 +1,46 @@
-node_modules
-client/node_modules
-server/node_modules
-client/dist
-server/dist
-.git
+# 注意：Docker 的規則只比對 build context 的「根目錄」，
+# 要涵蓋子目錄必須用 **（例如 server/.env、server/data/）。
+
+# Dependencies
+**/node_modules
+
+# Build output
+**/dist
+server/public
+
+# Git
+**/.git
 .gitignore
-.env
-.env.*
-!.env.example
-*.db
-*.db-*
-data
-.vscode
-.idea
-coverage
-*.md
+
+# Env & secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# SQLite data（開發資料庫、WAL、備份）
+**/*.db
+**/*.db-*
+**/*.db.bak*
+**/data
+
+# Logs
+**/*.log
+npm-debug.log*
+
+# Editor / agent session state
+**/.vscode
+**/.idea
+**/.DS_Store
+.zcode
+
+# Test coverage
+**/coverage
+
+# TypeScript incremental build info
+**/*.tsbuildinfo
+
+# Docs / deploy files（映像檔不需要）
+**/*.md
 docker-compose*.yml
-Dockerfile
+Dockerfile*
 .dockerignore
